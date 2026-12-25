@@ -18,7 +18,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scroll-behavior: smooth; }
+html { min-height: 100%; scroll-behavior: smooth; }  /* full height, or the colour wash is cut off on short pages */
 body {
   --wash: 860px;
   margin: 0;
@@ -136,6 +136,7 @@ blockquote { margin: 16px 0; padding: 16px 18px; border-radius: 14px; background
 .elder #record { background: var(--peacock); }
 .elder #record.recording { background: var(--deep); }
 .elder #listen + #words + #ai + #record { margin-top: 18px; }
+.elder #listen[hidden] ~ #record { margin-top: 0; }
 .elder #words { font-size: 26px; line-height: 1.45; }
 .elder #words:not(:empty) { margin-top: 16px; }
 .elder #letter { min-height: 84px; margin-top: 18px; border-radius: 28px; font-size: 23px; }
