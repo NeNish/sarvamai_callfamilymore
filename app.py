@@ -76,8 +76,11 @@ def home():
 
 
 @app.get("/f/{token}")
-def family_page(found=Depends(family_side)):
-    return FileResponse(STATIC / ("me.html" if found[1] == "me" else "elder.html"))
+def family_page(token: str):
+    side = store.find_family(token)[1]
+    if not side:
+        return FileResponse(STATIC / "lost.html", 404)
+    return FileResponse(STATIC / ("me.html" if side == "me" else "elder.html"))
 
 
 @app.post("/api/families")
@@ -190,10 +193,9 @@ def save_voice(audio: UploadFile = File(...), consent: bool = Form(False), famil
         voice_id = voice.save_voice(data, family["my_name"])
     except voice.NoteError:
         raise
-    except Exception:
+    except Exception as error:
         log.exception("Voice cloning failed")
-        raise voice.NoteError("voice_failed", "Couldn't use that recording. Try again somewhere quiet, "
-                              "reading the whole passage aloud.")
+        raise voice.NoteError("voice_failed", voice.clone_advice(error))
     forget_voice(family)
     store.set_voice(family["id"], voice_id)
     return {"ok": True}

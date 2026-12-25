@@ -6,11 +6,14 @@ your elder hears their own language, and their reply comes back to you in Englis
 *Kural* (குரல்) means "voice" in Tamil. Built for the Sarvam AI Year-End Hackathon,
 Call Family More track.
 
+**Try it: https://kural-family.vercel.app**
+
 ## What it does
 
 - **You** start a conversation and send your elder a private link, for example on WhatsApp.
 - **Your elder** opens it with no login and sees two big buttons in their language: listen and speak.
 - Notes are saved, so each side can reply whenever they're free.
+- Tamil family words that English flattens, like சித்தி (Chithi), are explained beside the reply.
 - You can also play the original recording, to hear their own voice.
 - Your notes can use a consented copy of **your own voice**, speaking their language.
 - Your elder can photograph a **handwritten or printed letter**, and you read and hear it in English.
@@ -64,6 +67,8 @@ link can't use up your credits. The default is 60.
 
 `voice.py` holds every Sarvam call, `store.py` saves families and notes, `app.py` is the
 web server, and `static/` holds the pages.
+
+The pages use the Anek and Tiro Tamil typefaces, under the SIL Open Font License.
 
 ## Privacy
 

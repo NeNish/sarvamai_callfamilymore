@@ -4,27 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kural</title>
+<meta name="theme-color" content="#0b6e6a">
+<link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<main>
-  <a href="/">Kural</a>
+<header><a class="brand" href="/">Kural <span lang="ta">குரல்</span></a></header>
+<main class="talk fresh">
   <h1 id="title">Loading…</h1>
 
-  <section class="share" id="share" hidden>
-    <strong id="shareTitle"></strong>
-    <p class="quiet">It opens straight away, with no login. Anyone with the link can listen and reply, so send it only to them.</p>
+  <section class="record card">
+    <button id="record" disabled>Record</button>
+    <p class="status" id="status" role="status"></p>
+  </section>
+
+  <section class="messages card">
+    <h2>Messages</h2>
+    <p class="quiet" id="empty" style="margin-top:8px">Nothing yet. Record a short note to say hello.</p>
+    <ul class="notes" id="notes"></ul>
+  </section>
+
+  <section class="share card" id="share" hidden>
+    <h2 id="shareTitle"></h2>
     <div class="row">
       <a class="button" id="whatsapp" target="_blank" rel="noopener">WhatsApp</a>
       <button class="plain" id="copy">Copy link</button>
     </div>
-    <p class="quiet"><a id="preview" target="_blank" rel="noopener">See what they'll see</a></p>
+    <p class="quiet">It opens with no login. Anyone with the link can listen and reply, so send it only to them. <a id="preview" target="_blank" rel="noopener">See what they'll see</a></p>
   </section>
 
-  <button id="record" disabled>Record</button>
-  <p class="status" id="status" role="status"></p>
-
-  <details id="own">
+  <details id="own" class="card">
     <summary id="ownTitle">Send notes in your own voice</summary>
     <div id="ownSetUp">
       <p>Read this aloud, somewhere quiet. Your notes will then sound like you, in their language.</p>
@@ -38,11 +47,8 @@
     </div>
     <p class="status" id="ownStatus" role="status"></p>
   </details>
-
-  <h2>Messages</h2>
-  <p class="quiet" id="empty">Nothing yet. Record a short note to say hello.</p>
-  <ul class="notes" id="notes"></ul>
 </main>
+<script src="/static/kin.js"></script>
 <script src="/static/kural.js"></script>
 <script>
 let shown, language = "", languageCode = "";
@@ -63,6 +69,7 @@ function drawNote(note, elder) {
   const letter = note.kind === "letter";
   const top = document.createElement("p");
   top.className = "quiet";
+  if (mine) item.className = "mine";
   top.textContent = `${mine ? "You" : elder}, ${when}` + (letter ? " · Letter" : "") + (mine && note.played_at ? " · Listened" : "");
   const words = document.createElement("p");
   words.className = "words";
@@ -80,7 +87,12 @@ function drawNote(note, elder) {
   if (mine) {
     row.append(noteButton(`Hear the ${language}`, true, () => play(note, "speech")));
   } else {
-    if (!note.played_at) item.className = "new";
+    if (!note.played_at) {
+      const fresh = document.createElement("span");
+      fresh.className = "new";
+      fresh.textContent = "New. ";
+      top.prepend(fresh);
+    }
     if (note.state === "ready") {
       row.append(noteButton("Listen in English", false, () => play(note, "speech", () => markPlayed(note).then(refresh))));
     }
@@ -110,6 +122,13 @@ function drawNote(note, elder) {
     nudge.textContent = `Next time: ${note.nudge}`;
     item.append(nudge);
   }
+  for (const [word, , say, who] of mine ? [] : familyWords(note.heard, languageCode)) {
+    const kin = document.createElement("p"), name = document.createElement("b");
+    kin.className = "kin";
+    name.textContent = `${word}, ${say}: `;
+    kin.append(name, who);
+    item.append(kin);
+  }
   item.append(row);
   return item;
 }
@@ -138,6 +157,7 @@ async function refresh() {
     try { await navigator.clipboard.writeText(link); $("copy").textContent = "Copied"; }
     catch { prompt("Copy this link:", link); }
   };
+  document.querySelector(".talk").classList.toggle("fresh", !notes.length);
   $("empty").hidden = notes.length > 0;
   $("notes").replaceChildren(...notes.slice().reverse().map(note => drawNote(note, elder)));
   try {

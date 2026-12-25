@@ -4,19 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kural</title>
+<meta name="theme-color" content="#0b6e6a">
+<link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="elder">
 <main>
   <h1 id="title">…</h1>
-  <button id="listen" hidden></button>
-  <p id="words"></p>
-  <p id="ai" class="quiet"></p>
-  <button id="record" disabled></button>
-  <button id="letter" class="plain" hidden></button>
-  <input id="photo" type="file" accept="image/*" hidden>
-  <p class="status" id="status" role="status"></p>
-  <section id="older" hidden>
+  <section class="card">
+    <button id="listen" hidden></button>
+    <p id="words"></p>
+    <p id="ai" class="quiet"></p>
+    <button id="record" disabled></button>
+    <button id="letter" class="plain" hidden></button>
+    <input id="photo" type="file" accept="image/*" hidden>
+    <p class="status" id="status" role="status"></p>
+  </section>
+  <section id="older" class="card" hidden>
     <h2 id="olderTitle"></h2>
     <ul class="notes" id="notes"></ul>
   </section>
@@ -36,16 +40,16 @@ function listenTo(note) {
   playing = true;
   $("words").textContent = note.translated;
   $("ai").textContent = note.cloned ? words.ai : "";
-  $("listen").textContent = "▶ " + words.playing;
+  $("listen").textContent = words.playing;
   $("status").textContent = "";
   play(note, "speech", async () => {
     playing = false;
     if (!note.played_at) await markPlayed(note).catch(() => {});
     shown = null;
-    refresh(note.id).catch(() => { $("listen").textContent = "▶ " + words.again; });
+    refresh(note.id).catch(() => { $("listen").textContent = words.again; });
   }).catch(() => {
     playing = false;
-    $("listen").textContent = "▶ " + words.listen;
+    $("listen").textContent = words.listen;
     $("status").textContent = words.cantPlay;
   });
 }
@@ -54,7 +58,7 @@ function listenTo(note) {
 player.addEventListener("pause", () => {
   if (player.ended || !playing) return;
   playing = false;
-  $("listen").textContent = "▶ " + words.again;
+  $("listen").textContent = words.again;
 });
 
 async function refresh(justHeard) {
@@ -69,7 +73,7 @@ async function refresh(justHeard) {
   if (!note) { $("title").textContent = words.none; return; }
   const isNew = !note.played_at;
   $("title").textContent = (isNew ? words.newFrom : words.from).replace("{n}", () => family.my_name);
-  $("listen").textContent = "▶ " + (isNew ? words.listen : words.again);
+  $("listen").textContent = isNew ? words.listen : words.again;
   if (note.id === justHeard) {
     $("words").textContent = note.translated;
     $("ai").textContent = note.cloned ? words.ai : "";
@@ -84,8 +88,7 @@ async function refresh(justHeard) {
     text.textContent = other.translated;
     const button = document.createElement("button");
     button.className = "plain";
-    button.style.marginTop = "12px";
-    button.textContent = "▶ " + words.listen;
+    button.textContent = words.listen;
     button.onclick = () => { scrollTo({ top: 0, behavior: "smooth" }); listenTo(other); };
     item.append(text, button);
     return item;
@@ -111,7 +114,7 @@ async function toJpeg(file) {
 
 function setUpLetters() {
   const button = $("letter"), input = $("photo");
-  const idle = () => { button.disabled = false; button.textContent = "📷 " + words.letter; };
+  const idle = () => { button.disabled = false; button.textContent = words.letter; };
   button.hidden = false;
   idle();
   button.onclick = () => input.click();
@@ -144,7 +147,6 @@ async function start() {
   $("olderTitle").textContent = words.older;
   setUpRecorder({
     ...words,
-    record: "🎤 " + words.record,
     sent: "✓ " + words.sent,
     left: seconds => words.left.replace("{s}", seconds),
     errors: words,  // no_words, too_long, limit

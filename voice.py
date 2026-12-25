@@ -205,5 +205,28 @@ def save_voice(audio, name):
     return created.data.voice_id
 
 
+CLONE_ADVICE = {
+    "volume": "That was too quiet. Hold your phone closer and try again.",
+    "snr": "There was too much background noise. Try again somewhere quieter.",
+    "clipping": "That was too loud. Hold your phone a little further away and try again.",
+    "single_speaker": "Kural heard more than one voice. Try again on your own.",
+    "speech_ratio": "There wasn't enough talking. Start reading straight away and don't pause for long.",
+}
+for check in ("duration", "vocal_duration", "leading_silence", "trailing_silence"):
+    CLONE_ADVICE[check] = CLONE_ADVICE["speech_ratio"]
+
+
+def clone_advice(error):
+    """Turns Sarvam's reasons for rejecting a recording into something the person can fix."""
+    def read(thing, name):
+        return thing.get(name) if isinstance(thing, dict) else getattr(thing, name, None)
+
+    checks = read(read(getattr(error, "body", None), "error"), "failed_checks") or []
+    for check in checks:
+        if check in CLONE_ADVICE:
+            return CLONE_ADVICE[check]
+    return "Couldn't copy your voice. Try again somewhere quiet, reading the whole passage aloud."
+
+
 def delete_voice(voice_id):
     get_client().voice_cloning.delete_voice(voice_id)
