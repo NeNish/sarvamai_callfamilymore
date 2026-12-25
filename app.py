@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
@@ -19,7 +19,7 @@ load_dotenv()
 log = logging.getLogger("uvicorn.error")
 
 STATIC = Path(__file__).parent / "static"
-MAX_BYTES = 5 * 1024 * 1024
+MAX_BYTES = 4 * 1024 * 1024  # Vercel accepts up to 4.5 MB per request
 # Keeps a public link from using up your Sarvam credits.
 DAILY_NOTE_LIMIT = int(os.environ.get("DAILY_NOTE_LIMIT", "60"))
 
@@ -100,12 +100,32 @@ def read_family(found=Depends(family_side)):
         answer["own_voice"] = bool(family["voice_id"])
     else:  # the elder's page never sees the other link, the flags or the nudges
         for note in answer["notes"]:
-            del note["flags"], note["nudge"]
+            del note["flags"], note["nudge"], note["waiting"]
     return answer
 
 
+@app.post("/api/f/{token}/notes/{note_id}/finish")
+def finish_note(note_id: int, found=Depends(family_side)):
+    """Reads letters and looks for flags and nudges. The elder's page asks for this as soon as
+    a reply is saved, so they never wait for it. The other page asks again if that didn't happen."""
+    family = found[0]
+    note = store.claim_work(family["id"], note_id)
+    if not note:
+        return {"ok": True}  # already done, or being done
+    if note["state"] == "reading":
+        try:
+            note = voice.read_letter(note["original"], family["elder_lang"])
+        except Exception:
+            log.exception("Couldn't read the letter")
+            store.update_note(note_id, state="failed", work_at=None)
+            return {"ok": True}
+        store.update_note(note_id, state="ready", **note)
+    understand(note_id, note, family["elder_lang"])
+    store.update_note(note_id, work_at=None)
+    return {"ok": True}
+
+
 def understand(note_id, result, language):
-    """Runs after a reply is saved, so the elder never waits for it."""
     try:
         store.update_note(note_id, flags=",".join(voice.spot_flags(result["translated"])))
     except Exception:
@@ -122,7 +142,7 @@ def use_attempt():
 
 
 @app.post("/api/f/{token}/notes")
-def create_note(later: BackgroundTasks, audio: UploadFile = File(...), found=Depends(family_side)):
+def create_note(audio: UploadFile = File(...), found=Depends(family_side)):
     family, side = found
     data = audio.file.read(MAX_BYTES + 1)
     # Browsers send "audio/webm;codecs=opus"; keep only the first part.
@@ -137,25 +157,11 @@ def create_note(later: BackgroundTasks, audio: UploadFile = File(...), found=Dep
     except Exception:
         log.exception("Sarvam request failed")
         return JSONResponse({"code": "failed", "message": "Couldn't send your note. Please try again."}, 502)
-    note_id = store.add_note(family["id"], side, result, data, mime)
-    if side == "elder":
-        later.add_task(understand, note_id, result, family["elder_lang"])
-    return {"ok": True}
-
-
-def read_letter(note_id, photo, language):
-    try:
-        result = voice.read_letter(photo, language)
-    except Exception:
-        log.exception("Couldn't read the letter")
-        store.update_note(note_id, state="failed")
-        return
-    store.update_note(note_id, state="ready", **result)
-    understand(note_id, result, language)
+    return {"id": store.add_note(family["id"], side, result, data, mime)}
 
 
 @app.post("/api/f/{token}/letters")
-def create_letter(later: BackgroundTasks, photo: UploadFile = File(...), found=Depends(family_side)):
+def create_letter(photo: UploadFile = File(...), found=Depends(family_side)):
     family, side = found
     if side != "elder":
         raise HTTPException(403, "Letters are sent from the elder's page.")
@@ -163,9 +169,7 @@ def create_letter(later: BackgroundTasks, photo: UploadFile = File(...), found=D
     if len(data) > MAX_BYTES or not data.startswith(b"\xff\xd8\xff"):  # the page always sends JPEG
         raise voice.NoteError("bad_photo", "That photo didn't work. Please try again.")
     use_attempt()
-    note_id = store.add_letter(family["id"], data)
-    later.add_task(read_letter, note_id, data, family["elder_lang"])
-    return {"ok": True}
+    return {"id": store.add_letter(family["id"], data)}
 
 
 def my_side(found=Depends(family_side)):

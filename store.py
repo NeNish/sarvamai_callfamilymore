@@ -5,8 +5,11 @@ import time
 
 from sqlalchemy import (
     Column, ForeignKey, Integer, LargeBinary, MetaData, String, Table, Text,
-    create_engine, func, inspect, or_, select, text,
+    and_, create_engine, func, inspect, or_, select, text,
 )
+from sqlalchemy.exc import DBAPIError
+
+WORK_SECONDS = 330  # longer than any request is allowed to run
 
 meta = MetaData()
 
@@ -38,6 +41,9 @@ notes = Table(
     Column("nudge", Text),
     Column("kind", String(10), nullable=False, server_default="voice"),  # or "letter"
     Column("state", String(10), nullable=False, server_default="ready"),  # letters: "reading", then "ready" or "failed"
+    # Reading letters, flags and nudges happen after a reply is saved.
+    # 0 means waiting, a time means someone started on it then, and empty means done.
+    Column("work_at", Integer),
 )
 # One row per attempt, so failed notes count towards the daily limit too.
 attempts = Table(
@@ -51,13 +57,23 @@ engine = None
 
 def connect():
     global engine
-    url = os.environ.get("DATABASE_URL") or "sqlite:///kural.db"
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        if os.environ.get("VERCEL"):  # nothing saved to disk survives there
+            raise RuntimeError("DATABASE_URL is missing. Connect a Postgres database to this project, then redeploy.")
+        url = "sqlite:///kural.db"
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
             url = "postgresql+psycopg://" + url[len(prefix):]
-    engine = create_engine(url, pool_pre_ping=True)
-    meta.create_all(engine)
-    add_missing_columns()
+    # Hosted databases often share connections, which prepared statements don't get along with.
+    options = {"connect_args": {"prepare_threshold": None}} if url.startswith("postgresql") else {}
+    engine = create_engine(url, pool_pre_ping=True, **options)
+    try:
+        meta.create_all(engine)
+        add_missing_columns()
+    except DBAPIError:  # another copy of the app was setting it up at the same moment
+        meta.create_all(engine)
+        add_missing_columns()
 
 
 def add_missing_columns():
@@ -117,6 +133,7 @@ def add_note(family_id, speaker, result, original, original_type):
         done = db.execute(notes.insert().values(
             family_id=family_id, speaker=speaker, original=original,
             original_type=original_type, created_at=int(time.time()),
+            work_at=0 if speaker == "elder" else None,
             **{**result, "cloned": int(result["cloned"])},
         ))
         return done.inserted_primary_key[0]
@@ -127,10 +144,30 @@ def add_letter(family_id, photo):
     with engine.begin() as db:
         done = db.execute(notes.insert().values(
             family_id=family_id, speaker="elder", kind="letter", state="reading",
-            heard="", translated="", speech=b"", original=photo, original_type="image/jpeg",
+            heard="", translated="", speech=b"", original=photo, original_type="image/jpeg", work_at=0,
             created_at=int(time.time()),
         ))
         return done.inserted_primary_key[0]
+
+
+def waiting():
+    """Work nobody has started, or that was started but cut off. Gives up after an hour."""
+    now = int(time.time())
+    c = notes.c
+    return and_(or_(c.work_at == 0, and_(c.work_at > 0, c.work_at < now - WORK_SECONDS)), c.created_at > now - 3600)
+
+
+def claim_work(family_id, note_id):
+    """Returns the note if its work is still waiting, and makes sure nobody else gets it too."""
+    c = notes.c
+    with engine.begin() as db:
+        claimed = db.execute(
+            notes.update().where(c.id == note_id, c.family_id == family_id, waiting())
+            .values(work_at=int(time.time()))
+        ).rowcount
+        if not claimed:
+            return None
+        return db.execute(select(notes).where(c.id == note_id)).mappings().first()
 
 
 def update_note(note_id, **values):
@@ -143,7 +180,8 @@ def list_notes(family_id):
     with engine.connect() as db:
         rows = db.execute(
             select(c.id, c.speaker, c.heard, c.translated, c.created_at, c.played_at,
-                   c.cloned, c.flags, c.nudge, c.kind, c.state)
+                   c.cloned, c.flags, c.nudge, c.kind, c.state,
+                   waiting().label("waiting"))
             .where(c.family_id == family_id).order_by(c.id)
         ).mappings()
         return [dict(row) for row in rows]

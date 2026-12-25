@@ -67,8 +67,7 @@ function drawNote(note, elder) {
   const words = document.createElement("p");
   words.className = "words";
   words.textContent = mine ? note.heard : note.translated;
-  // A letter still unread after five minutes was cut off, for example by a restart.
-  const lost = note.state === "failed" || (note.state === "reading" && Date.now() / 1000 - note.created_at > 300);
+  const lost = note.state === "failed" || (note.state === "reading" && Date.now() / 1000 - note.created_at > 3600);
   if (letter && note.state !== "ready") {
     words.textContent = lost ? "Kural couldn't read this letter. You can still see the photo." : "A letter arrived. Reading it now…";
   }
@@ -117,6 +116,8 @@ function drawNote(note, elder) {
 
 async function refresh() {
   const family = await loadFamily();
+  // Normally the elder's page has already asked. This picks up anything it missed.
+  for (const note of family.notes) if (note.waiting && Date.now() / 1000 - note.created_at > 15) finish(note.id);
   const now = JSON.stringify(family);
   if (now === shown) return;
   shown = now;

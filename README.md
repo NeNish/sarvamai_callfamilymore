@@ -38,7 +38,11 @@ in your terminal and run `python test_sarvam.py`.
 
 ## Put it online
 
-`render.yaml` sets up a free web service and Postgres database on Render. In the Render
+**Vercel:** import this repo at vercel.com/new and add `SARVAM_API_KEY` as an environment
+variable. Then add a Neon Postgres database from the Storage tab, connect it to the project,
+and redeploy. `vercel.json` has the rest of the settings.
+
+**Render:** `render.yaml` sets up a free web service and Postgres database on Render. In the Render
 dashboard, choose New > Blueprint, pick this repo, and paste your Sarvam key when asked.
 Free services sleep after 15 idle minutes and take about a minute to wake, and free
 databases expire after 30 days.

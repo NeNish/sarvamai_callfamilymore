@@ -16,6 +16,9 @@ function play(note, kind, onEnd) {
   return player.play();
 }
 
+// Reads letters and finds flags and nudges. Nobody waits for it, and asking twice is harmless.
+const finish = id => { fetch(`${api}/notes/${id}/finish`, { method: "POST", keepalive: true }).catch(() => {}); };
+
 const markPlayed = note => fetch(`${api}/notes/${note.id}/played`, { method: "POST" });
 
 // Reload when the page is open and in view, so new notes appear by themselves.
@@ -84,7 +87,7 @@ function setUpRecorder(text, onSent) {
       const response = await fetch(`${api}/notes`, { method: "POST", body: form });
       if (response.ok) {
         show(text.sent);
-        onSent().catch(() => {});
+        onSent(await response.json()).catch(() => {});
       } else {
         const problem = await response.json().catch(() => ({}));
         if (response.status >= 500) unsent = recording;

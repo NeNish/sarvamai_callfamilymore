@@ -125,8 +125,9 @@ function setUpLetters() {
       const form = new FormData();
       form.append("photo", await toJpeg(file), "letter.jpg");
       const response = await fetch(`${api}/letters`, { method: "POST", body: form });
-      const problem = response.ok ? null : await response.json().catch(() => ({}));
-      $("status").textContent = problem ? words[problem.code] || words.failed : "✓ " + words.sent;
+      const answer = await response.json().catch(() => ({}));
+      $("status").textContent = response.ok ? "✓ " + words.sent : words[answer.code] || words.failed;
+      if (response.ok) finish(answer.id);
     } catch {
       $("status").textContent = words.failed;
     }
@@ -147,7 +148,7 @@ async function start() {
     sent: "✓ " + words.sent,
     left: seconds => words.left.replace("{s}", seconds),
     errors: words,  // no_words, too_long, limit
-  }, () => Promise.resolve());
+  }, async note => finish(note.id));
   setUpLetters();
   await refresh();
   keepFresh(() => refresh());
