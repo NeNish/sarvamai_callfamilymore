@@ -18,10 +18,26 @@
       <a class="button" id="whatsapp" target="_blank" rel="noopener">WhatsApp</a>
       <button class="plain" id="copy">Copy link</button>
     </div>
+    <p class="quiet"><a id="preview" target="_blank" rel="noopener">See what they'll see</a></p>
   </section>
 
   <button id="record" disabled>Record</button>
   <p class="status" id="status" role="status"></p>
+
+  <details id="own">
+    <summary id="ownTitle">Send notes in your own voice</summary>
+    <div id="ownSetUp">
+      <p>Read this aloud, somewhere quiet. Your notes will then sound like you, in their language.</p>
+      <blockquote>Hi, it's me. I was thinking about you today, and I wanted to tell you how my week has been. Work was busy, but I found time to cook something new. It wasn't as good as yours!</blockquote>
+      <label class="check"><input type="checkbox" id="consent"><span>This is my own voice. I agree to Sarvam making a computer copy of it for my notes here.</span></label>
+      <button id="ownRecord" disabled>Record my voice</button>
+    </div>
+    <div id="ownDone" hidden>
+      <p>Your new notes use a computer copy of your voice. Let your elder know, so it doesn't surprise them.</p>
+      <button class="plain" id="ownRemove" style="margin-top:14px">Delete my voice copy</button>
+    </div>
+    <p class="status" id="ownStatus" role="status"></p>
+  </details>
 
   <h2>Messages</h2>
   <p class="quiet" id="empty">Nothing yet. Record a short note to say hello.</p>
@@ -29,7 +45,8 @@
 </main>
 <script src="/static/kural.js"></script>
 <script>
-let shown;
+let shown, language = "", languageCode = "";
+const FLAGS = { check_in: "Might need a check-in", call: "Asked you to call or visit" };
 
 function noteButton(label, plain, action) {
   const button = document.createElement("button");
@@ -51,12 +68,12 @@ function drawNote(note, elder) {
   words.textContent = mine ? note.heard : note.translated;
   const other = document.createElement("p");
   other.className = "quiet";
-  other.lang = "ta";
+  other.lang = languageCode;
   other.textContent = mine ? note.translated : note.heard;
   const row = document.createElement("div");
   row.className = "row";
   if (mine) {
-    row.append(noteButton("Hear the Tamil", true, () => play(note, "speech")));
+    row.append(noteButton(`Hear the ${language}`, true, () => play(note, "speech")));
   } else {
     if (!note.played_at) item.className = "new";
     row.append(
@@ -64,7 +81,20 @@ function drawNote(note, elder) {
       noteButton("Hear their own voice", true, () => play(note, "original")),
     );
   }
-  item.append(top, words, other, row);
+  item.append(top, words, other);
+  for (const flag of (note.flags || "").split(",").filter(Boolean)) {
+    const tag = document.createElement("span");
+    tag.className = "flag";
+    tag.textContent = FLAGS[flag];
+    item.append(tag);
+  }
+  if (note.nudge) {
+    const nudge = document.createElement("p");
+    nudge.className = "nudge";
+    nudge.textContent = `Next time: ${note.nudge}`;
+    item.append(nudge);
+  }
+  item.append(row);
   return item;
 }
 
@@ -74,12 +104,18 @@ async function refresh() {
   if (now === shown) return;
   shown = now;
   const { elder_name: elder, notes } = family;
+  language = family.language;
+  languageCode = family.elder_lang === "od-IN" ? "or" : family.elder_lang.slice(0, 2);
+  $("ownTitle").textContent = family.own_voice ? "Your notes use your own voice" : "Send notes in your own voice";
+  $("ownSetUp").hidden = family.own_voice;
+  $("ownDone").hidden = !family.own_voice;
+  $("preview").href = family.elder_path;
   document.title = `${elder} on Kural`;
   $("title").textContent = `You and ${elder}`;
   $("shareTitle").textContent = `Send ${elder} their link`;
   $("share").hidden = false;
   const link = location.origin + family.elder_path;
-  $("whatsapp").href = "https://wa.me/?text=" + encodeURIComponent(`குரல்: ${family.my_name}\n${link}`);
+  $("whatsapp").href = "https://wa.me/?text=" + encodeURIComponent(`Kural: ${family.my_name}\n${link}`);
   $("copy").onclick = async () => {
     try { await navigator.clipboard.writeText(link); $("copy").textContent = "Copied"; }
     catch { prompt("Copy this link:", link); }
@@ -102,6 +138,60 @@ setUpRecorder({
   mic: "Please allow the microphone, then try again.",
   failed: "Couldn't send your note. Please try again.",
 }, refresh);
+// Copying your own voice
+const ownButton = $("ownRecord"), OWN_SECONDS = 15;
+let ownRecorder;
+$("consent").onchange = () => { ownButton.disabled = !$("consent").checked; };
+ownButton.onclick = async () => {
+  if (ownRecorder && ownRecorder.state === "recording") return ownRecorder.stop();
+  player.pause();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { $("ownStatus").textContent = "Please allow the microphone, then try again."; return; }
+  const chunks = [];
+  let seconds = 0;
+  const label = () => { ownButton.textContent = seconds < 8 ? "Keep reading…" : "Finish"; ownButton.disabled = seconds < 8; };
+  ownRecorder = new MediaRecorder(stream);
+  ownRecorder.ondataavailable = e => chunks.push(e.data);
+  ownRecorder.start();
+  ownButton.classList.add("recording");
+  $("ownStatus").textContent = "";
+  label();
+  const timer = setInterval(() => {
+    seconds += 1;
+    label();
+    if (seconds >= OWN_SECONDS && ownRecorder.state === "recording") ownRecorder.stop();
+  }, 1000);
+  ownRecorder.onstop = async () => {
+    clearInterval(timer);
+    stream.getTracks().forEach(track => track.stop());
+    ownButton.classList.remove("recording");
+    ownButton.disabled = true;
+    ownButton.textContent = "Copying your voice…";
+    try {
+      const form = new FormData();
+      form.append("audio", await toWav(new Blob(chunks, { type: ownRecorder.mimeType })), "voice.wav");
+      form.append("consent", $("consent").checked);
+      const response = await fetch(`${api}/voice`, { method: "POST", body: form });
+      if (!response.ok) throw new Error((await response.json()).message);
+      $("ownStatus").textContent = "Done. Record a note to hear it.";
+      await refresh();
+    } catch (error) {
+      $("ownStatus").textContent = error.message || "Couldn't copy your voice. Please try again.";
+    }
+    ownButton.disabled = false;
+    ownButton.textContent = "Record my voice";
+  };
+};
+$("ownRemove").onclick = async () => {
+  try {
+    const response = await fetch(`${api}/voice`, { method: "DELETE" });
+    if (!response.ok) throw 0;
+    $("ownStatus").textContent = "Your voice copy is deleted.";
+    await refresh();
+  } catch { $("ownStatus").textContent = "Couldn't delete it. Please try again."; }
+};
+
 refresh().catch(() => { $("title").textContent = "Couldn't load this page. Please refresh."; });
 keepFresh(refresh);
 </script>

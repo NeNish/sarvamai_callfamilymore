@@ -5,7 +5,7 @@ import time
 
 from sqlalchemy import (
     Column, ForeignKey, Integer, LargeBinary, MetaData, String, Table, Text,
-    create_engine, func, or_, select,
+    create_engine, func, inspect, or_, select, text,
 )
 
 meta = MetaData()
@@ -18,6 +18,8 @@ families = Table(
     # Each side has its own unguessable link, which works like a password.
     Column("my_token", String(40), unique=True, nullable=False),
     Column("elder_token", String(40), unique=True, nullable=False),
+    Column("elder_lang", String(5), nullable=False, server_default="ta-IN"),
+    Column("voice_id", String(80)),  # the sender's cloned voice, if they made one
 )
 notes = Table(
     "notes", meta,
@@ -31,6 +33,9 @@ notes = Table(
     Column("original_type", String(20), nullable=False),
     Column("created_at", Integer, nullable=False),
     Column("played_at", Integer),
+    Column("cloned", Integer, nullable=False, server_default="0"),
+    Column("flags", String(40)),  # from Prism, comma-separated
+    Column("nudge", Text),
 )
 # One row per attempt, so failed notes count towards the daily limit too.
 attempts = Table(
@@ -50,13 +55,27 @@ def connect():
             url = "postgresql+psycopg://" + url[len(prefix):]
     engine = create_engine(url, pool_pre_ping=True)
     meta.create_all(engine)
+    add_missing_columns()
 
 
-def create_family(my_name, elder_name):
+def add_missing_columns():
+    """Brings a database made by an earlier version up to date, keeping its notes."""
+    for table in meta.sorted_tables:
+        existing = {column["name"] for column in inspect(engine).get_columns(table.name)}
+        for column in table.columns:
+            if column.name in existing:
+                continue
+            kind = column.type.compile(engine.dialect)
+            default = f" NOT NULL DEFAULT '{column.server_default.arg}'" if column.server_default else ""
+            with engine.begin() as db:
+                db.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {column.name} {kind}{default}"))
+
+
+def create_family(my_name, elder_name, elder_lang):
     token = secrets.token_urlsafe(16)
     with engine.begin() as db:
         db.execute(families.insert().values(
-            my_name=my_name, elder_name=elder_name,
+            my_name=my_name, elder_name=elder_name, elder_lang=elder_lang,
             my_token=token, elder_token=secrets.token_urlsafe(16),
         ))
     return token
@@ -71,6 +90,11 @@ def find_family(token):
     if not family:
         return None, None
     return family, "me" if family["my_token"] == token else "elder"
+
+
+def set_voice(family_id, voice_id):
+    with engine.begin() as db:
+        db.execute(families.update().where(families.c.id == family_id).values(voice_id=voice_id))
 
 
 def count_attempt(limit):
@@ -88,17 +112,25 @@ def count_attempt(limit):
 
 def add_note(family_id, speaker, result, original, original_type):
     with engine.begin() as db:
-        db.execute(notes.insert().values(
+        done = db.execute(notes.insert().values(
             family_id=family_id, speaker=speaker, original=original,
-            original_type=original_type, created_at=int(time.time()), **result,
+            original_type=original_type, created_at=int(time.time()),
+            **{**result, "cloned": int(result["cloned"])},
         ))
+        return done.inserted_primary_key[0]
+
+
+def update_note(note_id, **values):
+    with engine.begin() as db:
+        db.execute(notes.update().where(notes.c.id == note_id).values(**values))
 
 
 def list_notes(family_id):
     c = notes.c
     with engine.connect() as db:
         rows = db.execute(
-            select(c.id, c.speaker, c.heard, c.translated, c.created_at, c.played_at)
+            select(c.id, c.speaker, c.heard, c.translated, c.created_at, c.played_at,
+                   c.cloned, c.flags, c.nudge)
             .where(c.family_id == family_id).order_by(c.id)
         ).mappings()
         return [dict(row) for row in rows]

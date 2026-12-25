@@ -1,35 +1,28 @@
 <!DOCTYPE html>
-<html lang="ta">
+<html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>குரல்</title>
+<title>Kural</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="elder">
 <main>
-  <h1 id="title">கொஞ்சம் பொறுங்கள்…</h1>
+  <h1 id="title">…</h1>
   <button id="listen" hidden></button>
   <p id="words"></p>
+  <p id="ai" class="quiet"></p>
   <button id="record" disabled></button>
   <p class="status" id="status" role="status"></p>
   <section id="older" hidden>
-    <h2>பழைய செய்திகள்</h2>
+    <h2 id="olderTitle"></h2>
     <ul class="notes" id="notes"></ul>
   </section>
 </main>
+<script src="/static/words.js"></script>
 <script src="/static/kural.js"></script>
 <script>
-const words = {
-  newFrom: name => `${name} அனுப்பிய புதிய செய்தி`,   // New message sent by <name>
-  from: name => `${name} அனுப்பிய செய்தி`,             // Message sent by <name>
-  none: "இன்னும் செய்தி வரவில்லை",                     // No messages yet
-  listen: "▶ கேளுங்கள்",                               // Listen
-  again: "▶ மீண்டும் கேளுங்கள்",                       // Listen again
-  playing: "ஒலிக்கிறது…",                              // Playing
-  cantPlay: "ஒலிக்கவில்லை. மீண்டும் அழுத்துங்கள்.",    // Didn't play. Press again.
-  cantLoad: "இணைப்பு கிடைக்கவில்லை. சிறிது நேரம் கழித்துத் திறங்கள்.", // No connection. Open again in a while.
-};
+let words;  // see words.js
 let shown, playing = false;
 
 // Oldest unheard note first, so a conversation is heard in order.
@@ -40,16 +33,17 @@ function current(notes) {
 function listenTo(note) {
   playing = true;
   $("words").textContent = note.translated;
-  $("listen").textContent = words.playing;
+  $("ai").textContent = note.cloned ? words.ai : "";
+  $("listen").textContent = "▶ " + words.playing;
   $("status").textContent = "";
   play(note, "speech", async () => {
     playing = false;
     if (!note.played_at) await markPlayed(note).catch(() => {});
     shown = null;
-    refresh(note.id).catch(() => { $("listen").textContent = words.again; });
+    refresh(note.id).catch(() => { $("listen").textContent = "▶ " + words.again; });
   }).catch(() => {
     playing = false;
-    $("listen").textContent = words.listen;
+    $("listen").textContent = "▶ " + words.listen;
     $("status").textContent = words.cantPlay;
   });
 }
@@ -58,7 +52,7 @@ function listenTo(note) {
 player.addEventListener("pause", () => {
   if (player.ended || !playing) return;
   playing = false;
-  $("listen").textContent = words.again;
+  $("listen").textContent = "▶ " + words.again;
 });
 
 async function refresh(justHeard) {
@@ -69,12 +63,15 @@ async function refresh(justHeard) {
   const notes = family.notes.filter(note => note.speaker === "me");
   const note = current(notes);
   $("listen").hidden = !note;
-  $("words").textContent = "";
+  $("words").textContent = $("ai").textContent = "";
   if (!note) { $("title").textContent = words.none; return; }
   const isNew = !note.played_at;
-  $("title").textContent = (isNew ? words.newFrom : words.from)(family.my_name);
-  $("listen").textContent = isNew ? words.listen : words.again;
-  if (note.id === justHeard) $("words").textContent = note.translated;
+  $("title").textContent = (isNew ? words.newFrom : words.from).replace("{n}", () => family.my_name);
+  $("listen").textContent = "▶ " + (isNew ? words.listen : words.again);
+  if (note.id === justHeard) {
+    $("words").textContent = note.translated;
+    $("ai").textContent = note.cloned ? words.ai : "";
+  }
   $("listen").onclick = () => listenTo(note);
 
   const older = notes.filter(other => other.id !== note.id && other.played_at).reverse();
@@ -86,30 +83,34 @@ async function refresh(justHeard) {
     const button = document.createElement("button");
     button.className = "plain";
     button.style.marginTop = "12px";
-    button.textContent = words.listen;
+    button.textContent = "▶ " + words.listen;
     button.onclick = () => { scrollTo({ top: 0, behavior: "smooth" }); listenTo(other); };
     item.append(text, button);
     return item;
   }));
 }
 
-setUpRecorder({
-  record: "🎤 பேசுங்கள்",                               // Speak
-  stop: "பேசி முடித்ததும் அழுத்துங்கள்",               // Press when you finish speaking
-  sending: "அனுப்புகிறோம்…",                           // Sending
-  resend: "மீண்டும் அனுப்புங்கள்",                     // Send again
-  sent: "✓ உங்கள் செய்தி சென்றுவிட்டது",               // Your message has gone
-  left: seconds => `இன்னும் ${seconds} நொடிகள்`,       // <n> more seconds
-  mic: "மைக்கை அனுமதித்து, மீண்டும் அழுத்துங்கள்.",    // Allow the mic and press again
-  failed: "அனுப்ப முடியவில்லை. மீண்டும் முயலுங்கள்.",  // Couldn't send. Try again.
-  errors: {
-    no_words: "சரியாகக் கேட்கவில்லை. மீண்டும் பேசுங்கள்.",       // Didn't hear properly. Speak again.
-    too_long: "செய்தி நீளமாக உள்ளது. சுருக்கமாகப் பேசுங்கள்.",   // Too long. Speak briefly.
-    limit: "இன்று இவ்வளவுதான். நாளை மீண்டும் பேசுங்கள்.",        // That's all for today. Speak again tomorrow.
-  },
-}, () => Promise.resolve());
-refresh().catch(() => { $("title").textContent = words.cantLoad; });
-keepFresh(() => refresh());
+async function start() {
+  const { elder_lang: code } = await loadFamily();
+  words = WORDS[code];
+  document.documentElement.lang = code === "od-IN" ? "or" : code.slice(0, 2);
+  $("title").textContent = words.wait;
+  $("olderTitle").textContent = words.older;
+  setUpRecorder({
+    ...words,
+    record: "🎤 " + words.record,
+    sent: "✓ " + words.sent,
+    left: seconds => words.left.replace("{s}", seconds),
+    errors: words,  // no_words, too_long, limit
+  }, () => Promise.resolve());
+  await refresh();
+  keepFresh(() => refresh());
+}
+start().catch(() => {
+  // Try again by itself: the app may just be waking up.
+  if (words) $("title").textContent = words.cantLoad;
+  setTimeout(() => location.reload(), 10000);
+});
 </script>
 </body>
 </html>

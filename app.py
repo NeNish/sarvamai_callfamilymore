@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
@@ -62,6 +62,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 class NewFamily(BaseModel):
     my_name: Name
     elder_name: Name
+    elder_lang: Literal[tuple(voice.LANGUAGES)] = "ta-IN"
 
 
 @app.get("/healthz")
@@ -81,7 +82,7 @@ def family_page(found=Depends(family_side)):
 
 @app.post("/api/families")
 def create_family(new: NewFamily):
-    return {"path": "/f/" + store.create_family(new.my_name, new.elder_name)}
+    return {"path": "/f/" + store.create_family(new.my_name, new.elder_name, new.elder_lang)}
 
 
 @app.get("/api/f/{token}")
@@ -90,32 +91,100 @@ def read_family(found=Depends(family_side)):
     answer = {
         "my_name": family["my_name"],
         "elder_name": family["elder_name"],
+        "elder_lang": family["elder_lang"],
         "notes": store.list_notes(family["id"]),
     }
-    if side == "me":  # the elder's page never learns the other link
+    if side == "me":
+        answer["language"] = voice.LANGUAGES[family["elder_lang"]]
         answer["elder_path"] = "/f/" + family["elder_token"]
+        answer["own_voice"] = bool(family["voice_id"])
+    else:  # the elder's page never sees the other link, the flags or the nudges
+        for note in answer["notes"]:
+            del note["flags"], note["nudge"]
     return answer
 
 
+def understand(note_id, result, language):
+    """Runs after a reply is saved, so the elder never waits for it."""
+    try:
+        store.update_note(note_id, flags=",".join(voice.spot_flags(result["translated"])))
+    except Exception:
+        log.exception("Couldn't check the note for flags")
+    try:
+        store.update_note(note_id, nudge=voice.suggest_follow_up(result["heard"], language))
+    except Exception:
+        log.exception("Couldn't suggest a follow-up")
+
+
+def use_attempt():
+    if not store.count_attempt(DAILY_NOTE_LIMIT):
+        raise voice.NoteError("limit", "Kural has reached today's limit. Please try again tomorrow.")
+
+
 @app.post("/api/f/{token}/notes")
-def create_note(audio: UploadFile = File(...), found=Depends(family_side)):
+def create_note(later: BackgroundTasks, audio: UploadFile = File(...), found=Depends(family_side)):
     family, side = found
     data = audio.file.read(MAX_BYTES + 1)
     # Browsers send "audio/webm;codecs=opus"; keep only the first part.
     mime = (audio.content_type or "").split(";")[0]
     if not data or len(data) > MAX_BYTES or mime not in voice.AUDIO_TYPES:
         raise voice.NoteError("bad_audio", "That recording didn't work. Please try again.")
-    if not store.count_attempt(DAILY_NOTE_LIMIT):
-        raise voice.NoteError("limit", "Kural has reached today's limit. Please try again tomorrow.")
+    use_attempt()
     try:
-        result = voice.process_note(data, mime, side)
+        result = voice.process_note(data, mime, side, family["elder_lang"], family["voice_id"])
     except voice.NoteError:
         raise
     except Exception:
         log.exception("Sarvam request failed")
         return JSONResponse({"code": "failed", "message": "Couldn't send your note. Please try again."}, 502)
-    store.add_note(family["id"], side, result, data, mime)
+    note_id = store.add_note(family["id"], side, result, data, mime)
+    if side == "elder":
+        later.add_task(understand, note_id, result, family["elder_lang"])
     return {"ok": True}
+
+
+def my_side(found=Depends(family_side)):
+    if found[1] != "me":
+        raise HTTPException(403, "Only the sender can change this.")
+    return found[0]
+
+
+@app.post("/api/f/{token}/voice")
+def save_voice(audio: UploadFile = File(...), consent: bool = Form(False), family=Depends(my_side)):
+    if not consent:
+        raise voice.NoteError("consent", "Please confirm that this is your own voice.")
+    data = audio.file.read(MAX_BYTES + 1)
+    if not data or len(data) > MAX_BYTES:
+        raise voice.NoteError("bad_audio", "That recording didn't work. Please try again.")
+    use_attempt()
+    try:
+        voice_id = voice.save_voice(data, family["my_name"])
+    except voice.NoteError:
+        raise
+    except Exception:
+        log.exception("Voice cloning failed")
+        raise voice.NoteError("voice_failed", "Couldn't use that recording. Try again somewhere quiet, "
+                              "reading the whole passage aloud.")
+    forget_voice(family)
+    store.set_voice(family["id"], voice_id)
+    return {"ok": True}
+
+
+@app.delete("/api/f/{token}/voice")
+def remove_voice(family=Depends(my_side)):
+    forget_voice(family)
+    return {"ok": True}
+
+
+def forget_voice(family):
+    if not family["voice_id"]:
+        return
+    try:
+        voice.delete_voice(family["voice_id"])
+    except Exception:
+        log.exception("Couldn't delete voice %s from Sarvam", family["voice_id"])
+        raise voice.NoteError("voice_failed", "Couldn't delete your old voice. Please try again.")
+    store.set_voice(family["id"], None)
 
 
 @app.post("/api/f/{token}/notes/{note_id}/played")

@@ -9,7 +9,7 @@
 <body>
 <main>
   <h1>Kural <span lang="ta" class="quiet">குரல்</span></h1>
-  <p>You speak English. They hear Tamil. They answer in Tamil, and you hear English.</p>
+  <p>You speak English. Your elder hears their own language. They answer in it, and you hear English.</p>
 
   <section id="saved" hidden>
     <h2>Your conversations</h2>
@@ -22,7 +22,21 @@
       <input name="my_name" maxlength="40" required autocomplete="given-name">
     </label>
     <label>What do you call your elder?
-      <input name="elder_name" maxlength="40" required placeholder="Paati, Thatha…" autocomplete="off">
+      <input name="elder_name" maxlength="40" required placeholder="Paati, Nani, Ajji…" autocomplete="off">
+    </label>
+    <label>What language do they speak?
+      <select name="elder_lang">
+        <option value="bn-IN">Bengali (বাংলা)</option>
+        <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+        <option value="hi-IN">Hindi (हिन्दी)</option>
+        <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+        <option value="ml-IN">Malayalam (മലയാളം)</option>
+        <option value="mr-IN">Marathi (मराठी)</option>
+        <option value="od-IN">Odia (ଓଡ଼ିଆ)</option>
+        <option value="pa-IN">Punjabi (ਪੰਜਾਬੀ)</option>
+        <option value="ta-IN" selected>Tamil (தமிழ்)</option>
+        <option value="te-IN">Telugu (తెలుగు)</option>
+      </select>
     </label>
     <button style="margin-top:24px">Create their link</button>
     <p class="status" id="status" role="status"></p>

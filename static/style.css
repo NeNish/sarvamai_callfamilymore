@@ -39,3 +39,12 @@ input { display: block; width: 100%; margin-top: 6px; padding: 14px; border: 2px
 .elder #words { margin-top: 18px; font-size: 26px; }
 .elder .status { min-height: 36px; font-size: 22px; }
 .elder .notes button { min-height: 60px; font-size: 21px; }
+
+select { display: block; width: 100%; margin-top: 6px; padding: 14px; border: 2px solid #dccfb8; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
+.nudge { margin-top: 12px; padding: 12px 14px; background: #f3e8d3; border-radius: 10px; }
+.flag { display: inline-block; margin: 10px 8px 0 0; padding: 4px 12px; border-radius: 8px; background: #1f5f4a; color: #fff; font-size: 16px; font-weight: 600; }
+details { margin-top: 28px; padding: 16px 18px; background: #fff; border-radius: 16px; }
+summary { font-weight: 600; cursor: pointer; }
+blockquote { margin: 14px 0; padding: 14px 16px; background: #fbf6ec; border-radius: 10px; font-size: 20px; }
+label.check { display: flex; gap: 12px; margin: 14px 0; font-weight: 400; cursor: pointer; }
+label.check input { flex: none; width: 24px; height: 24px; margin: 2px 0 0; accent-color: #a63d1f; }

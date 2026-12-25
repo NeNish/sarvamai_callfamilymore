@@ -1,7 +1,7 @@
 # Kural
 
 Voice notes between family members who don't share a language. You speak English,
-your elder hears Tamil, and their Tamil reply comes back to you in English.
+your elder hears their own language, and their reply comes back to you in English.
 
 *Kural* (குரல்) means "voice" in Tamil. Built for the Sarvam AI Year-End Hackathon,
 Call Family More track.
@@ -9,9 +9,15 @@ Call Family More track.
 ## What it does
 
 - **You** start a conversation and send your elder a private link, for example on WhatsApp.
-- **Your elder** opens it with no login and sees two big Tamil buttons: listen and speak.
+- **Your elder** opens it with no login and sees two big buttons in their language: listen and speak.
 - Notes are saved, so each side can reply whenever they're free.
 - You can also play the original recording, to hear their own voice.
+- Your notes can use a consented copy of **your own voice**, speaking their language.
+- When a reply mentions pain, worry or loneliness, even in passing, it's flagged
+  **"Might need a check-in"**, with one idea for what to ask next time.
+
+Languages: Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil
+and Telugu.
 
 ## Run it
 
@@ -41,16 +47,21 @@ link can't use up your credits. The default is 60.
 
 ## How it works
 
-| Step | Sarvam product |
+| What it does | Sarvam product |
 |---|---|
-| Speech to text | Saaras v4 |
-| Everyday spoken-style translation | Mayura |
-| Text to speech | Bulbul v3 |
+| Turns each note into text | Saaras v4 |
+| Translates it in an everyday spoken style | Mayura |
+| Speaks the translation | Bulbul v3 |
+| Speaks your notes in your own voice | Instant voice cloning (Content Studio) |
+| Spots replies that need attention | Sarvam Prism |
+| Suggests what to ask next time | Sarvam 105B |
 
-`voice.py` is the Sarvam pipeline, `store.py` saves families and notes, `app.py` is the
+`voice.py` holds every Sarvam call, `store.py` saves families and notes, `app.py` is the
 web server, and `static/` holds the pages.
 
 ## Privacy
 
 Each side's link works like a password: anyone who has it can listen and reply. Recordings
-are sent to Sarvam for processing, and stored in the app's database.
+are sent to Sarvam for processing, and stored in the app's database. Voice copies need
+consent, are labelled as computer-made on the elder's page, and can be deleted from Sarvam
+at any time. Flags and suggestions come from AI and can be wrong; they aren't medical advice.
