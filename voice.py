@@ -2,6 +2,8 @@
 import base64
 import json
 import os
+import re
+import time
 
 from sarvamai import SarvamAI
 
@@ -21,6 +23,9 @@ LANGUAGES = {
 }
 VOICE = "priya"  # any bulbul:v3 voice
 MAX_TRANSLATE_CHARS = 1000  # Mayura's limit per request
+MAX_SPEECH_CHARS = 2400  # Bulbul's limit is 2,500 per request
+MAX_LETTER_CHARS = 6000
+LETTER_WAIT_SECONDS = 180
 FLAG_AT = 0.7  # how sure Prism must be before we show a flag
 
 # recording types we accept -> file extension
@@ -63,17 +68,20 @@ def process_note(audio, mime, speaker, elder_lang, voice_id=None):
     if len(heard) > MAX_TRANSLATE_CHARS:
         raise NoteError("too_long", "That note is too long. Try a shorter one.")
 
+    translated = translate(client, heard, source, target)
+    speech, cloned = say(client, translated, target, voice_id if speaker == "me" else None)
+    return {"heard": heard, "translated": translated, "speech": speech, "cloned": cloned}
+
+
+def translate(client, text, source, target):
     # Everyday spoken style: formal Tamil sounds like a news bulletin.
-    translated = client.text.translate(
-        input=heard,
+    return client.text.translate(
+        input=text,
         source_language_code=source,
         target_language_code=target,
         model="mayura:v1",
         mode="modern-colloquial",
     ).translated_text
-
-    speech, cloned = say(client, translated, target, voice_id if speaker == "me" else None)
-    return {"heard": heard, "translated": translated, "speech": speech, "cloned": cloned}
 
 
 def say(client, text, language, voice_id):
@@ -92,15 +100,62 @@ def say(client, text, language, voice_id):
     return base64.b64decode(result.audios[0]), False
 
 
+def read_letter(photo, elder_lang):
+    """Photo of a letter -> text -> English -> speech. Takes a while, so run it in the background."""
+    client = get_client()
+    job = client.doc_ai.parse(
+        file=[("letter.jpg", photo, "image/jpeg")],
+        language=elder_lang,
+        content_type="mixed",  # handwritten, printed or both
+        auto_orient=True,
+    )
+    give_up = time.time() + LETTER_WAIT_SECONDS
+    while True:
+        status = client.doc_ai.get_status(job_id=job.job_id).status
+        if status in ("completed", "partially_completed"):
+            break
+        if status in ("failed", "rejected") or time.time() > give_up:
+            raise RuntimeError(f"Document AI job {job.job_id} ended as {status}")
+        time.sleep(3)
+
+    paragraphs = []
+    for document in client.doc_ai.get_results(job_id=job.job_id).documents:
+        for page in document.pages or []:
+            for block in sorted(page.blocks or [], key=lambda b: b.reading_order or 0):
+                words = re.sub(r"<[^>]+>", " ", block.text or "").strip()
+                if words and block.layout_tag not in ("image", "figure"):
+                    paragraphs.append(words)
+    letter = "\n".join(paragraphs)[:MAX_LETTER_CHARS]
+    if not letter:
+        raise RuntimeError("No text found in the photo")
+
+    translated = "\n".join(
+        translate(client, part, elder_lang, MY_LANG) for part in split_text(letter, MAX_TRANSLATE_CHARS)
+    )
+    speech = b"".join(say(client, part, MY_LANG, None)[0] for part in split_text(translated, MAX_SPEECH_CHARS))
+    return {"heard": letter, "translated": translated, "speech": speech}
+
+
+def split_text(text, limit):
+    """Splits text into parts of at most `limit` characters, between sentences where possible."""
+    parts = []
+    while len(text) > limit:
+        breaks = [match.end() for match in re.finditer(r"[.!?।\n]+\s*", text[:limit])]
+        cut = breaks[-1] if breaks else text.rfind(" ", 0, limit) + 1 or limit
+        parts.append(text[:cut].strip())
+        text = text[cut:]
+    return [part for part in [*parts, text.strip()] if part]
+
+
 def spot_flags(translated):
     """Asks Sarvam Prism whether a reply needs attention. Returns a list of flags."""
     answers = get_client().decisions.create(
         model="sarvam-prism",
-        state={"voice note from an elderly relative": translated},
+        state={"message from an elderly relative": translated},
         questions={
             "check_in": {
                 "type": "noul",
-                "instructions": "Does the speaker mention that they are in pain, ill, hurt, worried, sad or lonely?",
+                "instructions": "Does the writer mention that they are in pain, ill, hurt, worried, sad or lonely?",
                 "criteria": {
                     "true": "They mention it about themselves, even briefly or while saying they are fine",
                     "false": "They mention none of these, or only about someone else",
@@ -108,7 +163,7 @@ def spot_flags(translated):
             },
             "call": {
                 "type": "noul",
-                "instructions": "Does the speaker ask the listener to call or visit them?",
+                "instructions": "Does the writer ask the listener to call or visit them?",
             },
         },
     ).answers
@@ -123,9 +178,9 @@ def suggest_follow_up(heard, language):
             {
                 "role": "system",
                 "content": (
-                    f"An elder sent this {LANGUAGES[language]} voice note to a younger relative, the "
+                    f"An elder sent this {LANGUAGES[language]} message to a younger relative, the "
                     "listener. 'I' is the elder and 'you' is the listener. Visitors and plans are the "
-                    "elder's unless the note says otherwise.\n"
+                    "elder's unless the message says otherwise.\n"
                     "Suggest one question the listener could ask the elder next time. Choose the first "
                     "that applies: health or discomfort, worries, plans, other news. Use only what was "
                     "said, do not guess the elder's gender, and give no medical advice.\n"

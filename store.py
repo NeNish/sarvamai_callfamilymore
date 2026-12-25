@@ -36,6 +36,8 @@ notes = Table(
     Column("cloned", Integer, nullable=False, server_default="0"),
     Column("flags", String(40)),  # from Prism, comma-separated
     Column("nudge", Text),
+    Column("kind", String(10), nullable=False, server_default="voice"),  # or "letter"
+    Column("state", String(10), nullable=False, server_default="ready"),  # letters: "reading", then "ready" or "failed"
 )
 # One row per attempt, so failed notes count towards the daily limit too.
 attempts = Table(
@@ -120,6 +122,17 @@ def add_note(family_id, speaker, result, original, original_type):
         return done.inserted_primary_key[0]
 
 
+def add_letter(family_id, photo):
+    """Saves the photo straight away. Its words are filled in once they've been read."""
+    with engine.begin() as db:
+        done = db.execute(notes.insert().values(
+            family_id=family_id, speaker="elder", kind="letter", state="reading",
+            heard="", translated="", speech=b"", original=photo, original_type="image/jpeg",
+            created_at=int(time.time()),
+        ))
+        return done.inserted_primary_key[0]
+
+
 def update_note(note_id, **values):
     with engine.begin() as db:
         db.execute(notes.update().where(notes.c.id == note_id).values(**values))
@@ -130,7 +143,7 @@ def list_notes(family_id):
     with engine.connect() as db:
         rows = db.execute(
             select(c.id, c.speaker, c.heard, c.translated, c.created_at, c.played_at,
-                   c.cloned, c.flags, c.nudge)
+                   c.cloned, c.flags, c.nudge, c.kind, c.state)
             .where(c.family_id == family_id).order_by(c.id)
         ).mappings()
         return [dict(row) for row in rows]

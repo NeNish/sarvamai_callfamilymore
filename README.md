@@ -13,6 +13,7 @@ Call Family More track.
 - Notes are saved, so each side can reply whenever they're free.
 - You can also play the original recording, to hear their own voice.
 - Your notes can use a consented copy of **your own voice**, speaking their language.
+- Your elder can photograph a **handwritten or printed letter**, and you read and hear it in English.
 - When a reply mentions pain, worry or loneliness, even in passing, it's flagged
   **"Might need a check-in"**, with one idea for what to ask next time.
 
@@ -53,6 +54,7 @@ link can't use up your credits. The default is 60.
 | Translates it in an everyday spoken style | Mayura |
 | Speaks the translation | Bulbul v3 |
 | Speaks your notes in your own voice | Instant voice cloning (Content Studio) |
+| Reads photos of letters | Document AI |
 | Spots replies that need attention | Sarvam Prism |
 | Suggests what to ask next time | Sarvam 105B |
 
@@ -62,6 +64,6 @@ web server, and `static/` holds the pages.
 ## Privacy
 
 Each side's link works like a password: anyone who has it can listen and reply. Recordings
-are sent to Sarvam for processing, and stored in the app's database. Voice copies need
+and letter photos are sent to Sarvam for processing, and stored in the app's database. Voice copies need
 consent, are labelled as computer-made on the elder's page, and can be deleted from Sarvam
 at any time. Flags and suggestions come from AI and can be wrong; they aren't medical advice.

@@ -60,12 +60,18 @@ function drawNote(note, elder) {
   const item = document.createElement("li");
   const mine = note.speaker === "me";
   const when = new Date(note.created_at * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const letter = note.kind === "letter";
   const top = document.createElement("p");
   top.className = "quiet";
-  top.textContent = `${mine ? "You" : elder}, ${when}` + (mine && note.played_at ? " · Listened" : "");
+  top.textContent = `${mine ? "You" : elder}, ${when}` + (letter ? " · Letter" : "") + (mine && note.played_at ? " · Listened" : "");
   const words = document.createElement("p");
   words.className = "words";
   words.textContent = mine ? note.heard : note.translated;
+  // A letter still unread after five minutes was cut off, for example by a restart.
+  const lost = note.state === "failed" || (note.state === "reading" && Date.now() / 1000 - note.created_at > 300);
+  if (letter && note.state !== "ready") {
+    words.textContent = lost ? "Kural couldn't read this letter. You can still see the photo." : "A letter arrived. Reading it now…";
+  }
   const other = document.createElement("p");
   other.className = "quiet";
   other.lang = languageCode;
@@ -76,10 +82,21 @@ function drawNote(note, elder) {
     row.append(noteButton(`Hear the ${language}`, true, () => play(note, "speech")));
   } else {
     if (!note.played_at) item.className = "new";
-    row.append(
-      noteButton("Listen in English", false, () => play(note, "speech", () => markPlayed(note).then(refresh))),
-      noteButton("Hear their own voice", true, () => play(note, "original")),
-    );
+    if (note.state === "ready") {
+      row.append(noteButton("Listen in English", false, () => play(note, "speech", () => markPlayed(note).then(refresh))));
+    }
+    if (letter) {
+      const photo = document.createElement("a");
+      photo.href = `${api}/notes/${note.id}/original`;
+      photo.target = "_blank";
+      photo.rel = "noopener";
+      photo.className = "button plain";
+      photo.textContent = "See the letter";
+      photo.onclick = () => { markPlayed(note).then(refresh).catch(() => {}); };
+      row.append(photo);
+    } else {
+      row.append(noteButton("Hear their own voice", true, () => play(note, "original")));
+    }
   }
   item.append(top, words, other);
   for (const flag of (note.flags || "").split(",").filter(Boolean)) {

@@ -26,9 +26,10 @@ input { display: block; width: 100%; margin-top: 6px; padding: 14px; border: 2px
 .notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .notes li { padding: 16px; background: #fff; border-radius: 16px; }
 .notes li.new { box-shadow: inset 5px 0 #a63d1f; }
-.notes .words { font-size: 20px; }
+.notes .words { font-size: 20px; white-space: pre-line; }
+.notes .quiet { white-space: pre-line; }
 .notes .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.notes button { width: auto; min-height: 44px; padding: 8px 16px; font-size: 16px; }
+.notes button, .notes .button { width: auto; min-height: 44px; padding: 8px 16px; font-size: 16px; }
 
 /* The elder's page: everything bigger. */
 .elder { font-size: 22px; }
@@ -37,8 +38,9 @@ input { display: block; width: 100%; margin-top: 6px; padding: 14px; border: 2px
 .elder #record { background: #1f5f4a; }
 .elder #record.recording { background: #2b2118; }
 .elder #words { margin-top: 18px; font-size: 26px; }
+.elder #letter { min-height: 84px; margin-top: 22px; font-size: 24px; }
 .elder .status { min-height: 36px; font-size: 22px; }
-.elder .notes button { min-height: 60px; font-size: 21px; }
+.elder .notes button, .notes .button { min-height: 60px; font-size: 21px; }
 
 select { display: block; width: 100%; margin-top: 6px; padding: 14px; border: 2px solid #dccfb8; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
 .nudge { margin-top: 12px; padding: 12px 14px; background: #f3e8d3; border-radius: 10px; }

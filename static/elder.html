@@ -13,6 +13,8 @@
   <p id="words"></p>
   <p id="ai" class="quiet"></p>
   <button id="record" disabled></button>
+  <button id="letter" class="plain" hidden></button>
+  <input id="photo" type="file" accept="image/*" hidden>
   <p class="status" id="status" role="status"></p>
   <section id="older" hidden>
     <h2 id="olderTitle"></h2>
@@ -90,6 +92,49 @@ async function refresh(justHeard) {
   }));
 }
 
+// Phone photos are huge and come in many formats: send a smaller JPEG.
+async function toJpeg(file) {
+  const picture = new Image();
+  picture.src = URL.createObjectURL(file);
+  await picture.decode();
+  const scale = Math.min(1, 2400 / Math.max(picture.naturalWidth, picture.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(picture.naturalWidth * scale);
+  canvas.height = Math.round(picture.naturalHeight * scale);
+  const brush = canvas.getContext("2d");
+  brush.fillStyle = "#fff";
+  brush.fillRect(0, 0, canvas.width, canvas.height);
+  brush.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  URL.revokeObjectURL(picture.src);
+  return new Promise(done => canvas.toBlob(done, "image/jpeg", 0.88));
+}
+
+function setUpLetters() {
+  const button = $("letter"), input = $("photo");
+  const idle = () => { button.disabled = false; button.textContent = "📷 " + words.letter; };
+  button.hidden = false;
+  idle();
+  button.onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    button.disabled = true;
+    button.textContent = words.sending;
+    $("status").textContent = "";
+    try {
+      const form = new FormData();
+      form.append("photo", await toJpeg(file), "letter.jpg");
+      const response = await fetch(`${api}/letters`, { method: "POST", body: form });
+      const problem = response.ok ? null : await response.json().catch(() => ({}));
+      $("status").textContent = problem ? words[problem.code] || words.failed : "✓ " + words.sent;
+    } catch {
+      $("status").textContent = words.failed;
+    }
+    input.value = "";
+    idle();
+  };
+}
+
 async function start() {
   const { elder_lang: code } = await loadFamily();
   words = WORDS[code];
@@ -103,6 +148,7 @@ async function start() {
     left: seconds => words.left.replace("{s}", seconds),
     errors: words,  // no_words, too_long, limit
   }, () => Promise.resolve());
+  setUpLetters();
   await refresh();
   keepFresh(() => refresh());
 }

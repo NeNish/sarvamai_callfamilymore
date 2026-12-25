@@ -143,6 +143,31 @@ def create_note(later: BackgroundTasks, audio: UploadFile = File(...), found=Dep
     return {"ok": True}
 
 
+def read_letter(note_id, photo, language):
+    try:
+        result = voice.read_letter(photo, language)
+    except Exception:
+        log.exception("Couldn't read the letter")
+        store.update_note(note_id, state="failed")
+        return
+    store.update_note(note_id, state="ready", **result)
+    understand(note_id, result, language)
+
+
+@app.post("/api/f/{token}/letters")
+def create_letter(later: BackgroundTasks, photo: UploadFile = File(...), found=Depends(family_side)):
+    family, side = found
+    if side != "elder":
+        raise HTTPException(403, "Letters are sent from the elder's page.")
+    data = photo.file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES or not data.startswith(b"\xff\xd8\xff"):  # the page always sends JPEG
+        raise voice.NoteError("bad_photo", "That photo didn't work. Please try again.")
+    use_attempt()
+    note_id = store.add_letter(family["id"], data)
+    later.add_task(read_letter, note_id, data, family["elder_lang"])
+    return {"ok": True}
+
+
 def my_side(found=Depends(family_side)):
     if found[1] != "me":
         raise HTTPException(403, "Only the sender can change this.")
