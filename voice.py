@@ -1,4 +1,5 @@
 """The voice-note pipeline: speech -> text -> translation -> speech."""
+import base64
 import os
 
 from sarvamai import SarvamAI
@@ -14,15 +15,27 @@ DIRECTIONS = {
     "elder": (ELDER_LANG, MY_LANG),
 }
 
+# recording types we accept -> file extension
+AUDIO_TYPES = {
+    "audio/webm": "webm",
+    "audio/mp4": "m4a",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+}
+
 
 class NoteError(Exception):
-    """A problem the person can fix, with a message safe to show them."""
+    """A problem worth explaining. Each page shows its own wording for the code."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
 
 
 def get_client():
     key = os.environ.get("SARVAM_API_KEY")
     if not key:
-        raise NoteError("SARVAM_API_KEY is missing. Add it to your .env file.")
+        raise NoteError("no_key", "SARVAM_API_KEY is missing. Add it to your .env file.")
     return SarvamAI(api_subscription_key=key)
 
 
@@ -30,17 +43,16 @@ def process_note(audio, mime, speaker):
     source, target = DIRECTIONS[speaker]
     client = get_client()
 
-    extension = {"audio/mp4": "m4a", "audio/ogg": "ogg", "audio/wav": "wav"}.get(mime, "webm")
     heard = client.speech_to_text.transcribe(
-        file=(f"note.{extension}", audio, mime),
+        file=(f"note.{AUDIO_TYPES[mime]}", audio, mime),
         model="saaras:v4",
         mode="transcribe",
         language_code=source,
     ).transcript.strip()
     if not heard:
-        raise NoteError("I couldn't hear any words. Try again a little closer to the mic.")
+        raise NoteError("no_words", "I couldn't hear any words. Try again a little closer to the mic.")
     if len(heard) > MAX_TRANSLATE_CHARS:
-        raise NoteError("That note is too long. Try a shorter one.")
+        raise NoteError("too_long", "That note is too long. Try a shorter one.")
 
     # Everyday spoken style: formal Tamil sounds like a news bulletin.
     translated = client.text.translate(
@@ -60,8 +72,6 @@ def process_note(audio, mime, speaker):
     )
     return {
         "heard": heard,
-        "heard_lang": source,
         "translated": translated,
-        "translated_lang": target,
-        "audio": "data:audio/mpeg;base64," + speech.audios[0],
+        "speech": base64.b64decode(speech.audios[0]),
     }

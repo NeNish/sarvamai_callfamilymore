@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kural</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <a href="/">Kural</a>
+  <h1 id="title">Loading…</h1>
+
+  <section class="share" id="share" hidden>
+    <strong id="shareTitle"></strong>
+    <p class="quiet">It opens straight away, with no login. Anyone with the link can listen and reply, so send it only to them.</p>
+    <div class="row">
+      <a class="button" id="whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+      <button class="plain" id="copy">Copy link</button>
+    </div>
+  </section>
+
+  <button id="record" disabled>Record</button>
+  <p class="status" id="status" role="status"></p>
+
+  <h2>Messages</h2>
+  <p class="quiet" id="empty">Nothing yet. Record a short note to say hello.</p>
+  <ul class="notes" id="notes"></ul>
+</main>
+<script src="/static/kural.js"></script>
+<script>
+let shown;
+
+function noteButton(label, plain, action) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  if (plain) button.className = "plain";
+  button.onclick = () => action().catch(() => { $("status").textContent = "Couldn't play that note."; });
+  return button;
+}
+
+function drawNote(note, elder) {
+  const item = document.createElement("li");
+  const mine = note.speaker === "me";
+  const when = new Date(note.created_at * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const top = document.createElement("p");
+  top.className = "quiet";
+  top.textContent = `${mine ? "You" : elder}, ${when}` + (mine && note.played_at ? " · Listened" : "");
+  const words = document.createElement("p");
+  words.className = "words";
+  words.textContent = mine ? note.heard : note.translated;
+  const other = document.createElement("p");
+  other.className = "quiet";
+  other.lang = "ta";
+  other.textContent = mine ? note.translated : note.heard;
+  const row = document.createElement("div");
+  row.className = "row";
+  if (mine) {
+    row.append(noteButton("Hear the Tamil", true, () => play(note, "speech")));
+  } else {
+    if (!note.played_at) item.className = "new";
+    row.append(
+      noteButton("Listen in English", false, () => play(note, "speech", () => markPlayed(note).then(refresh))),
+      noteButton("Hear their own voice", true, () => play(note, "original")),
+    );
+  }
+  item.append(top, words, other, row);
+  return item;
+}
+
+async function refresh() {
+  const family = await loadFamily();
+  const now = JSON.stringify(family);
+  if (now === shown) return;
+  shown = now;
+  const { elder_name: elder, notes } = family;
+  document.title = `${elder} on Kural`;
+  $("title").textContent = `You and ${elder}`;
+  $("shareTitle").textContent = `Send ${elder} their link`;
+  $("share").hidden = false;
+  const link = location.origin + family.elder_path;
+  $("whatsapp").href = "https://wa.me/?text=" + encodeURIComponent(`குரல்: ${family.my_name}\n${link}`);
+  $("copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(link); $("copy").textContent = "Copied"; }
+    catch { prompt("Copy this link:", link); }
+  };
+  $("empty").hidden = notes.length > 0;
+  $("notes").replaceChildren(...notes.slice().reverse().map(note => drawNote(note, elder)));
+  try {
+    const saved = JSON.parse(localStorage.getItem("kural") || "[]").filter(s => s.path !== location.pathname);
+    localStorage.setItem("kural", JSON.stringify([{ path: location.pathname, name: elder }, ...saved]));
+  } catch {}
+}
+
+setUpRecorder({
+  record: "Record in English",
+  stop: "Stop and send",
+  sending: "Translating and sending…",
+  resend: "Send again",
+  sent: "Sent",
+  left: seconds => `${seconds} seconds left`,
+  mic: "Please allow the microphone, then try again.",
+  failed: "Couldn't send your note. Please try again.",
+}, refresh);
+refresh().catch(() => { $("title").textContent = "Couldn't load this page. Please refresh."; });
+keepFresh(refresh);
+</script>
+</body>
+</html>

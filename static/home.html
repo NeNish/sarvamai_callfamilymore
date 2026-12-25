@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kural</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <h1>Kural <span lang="ta" class="quiet">குரல்</span></h1>
+  <p>You speak English. They hear Tamil. They answer in Tamil, and you hear English.</p>
+
+  <section id="saved" hidden>
+    <h2>Your conversations</h2>
+    <div id="links"></div>
+  </section>
+
+  <form id="new">
+    <h2>Start a conversation</h2>
+    <label>Your name
+      <input name="my_name" maxlength="40" required autocomplete="given-name">
+    </label>
+    <label>What do you call your elder?
+      <input name="elder_name" maxlength="40" required placeholder="Paati, Thatha…" autocomplete="off">
+    </label>
+    <button style="margin-top:24px">Create their link</button>
+    <p class="status" id="status" role="status"></p>
+  </form>
+</main>
+<script>
+const form = document.getElementById("new");
+let saved = [];
+try { saved = JSON.parse(localStorage.getItem("kural") || "[]"); } catch {}
+for (const { path, name } of saved) {
+  const link = document.createElement("a");
+  link.href = path;
+  link.className = "button plain";
+  link.style.marginTop = "10px";
+  link.textContent = name;
+  document.getElementById("links").append(link);
+}
+document.getElementById("saved").hidden = !saved.length;
+
+form.onsubmit = async event => {
+  event.preventDefault();
+  const button = form.querySelector("button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/families", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    });
+    if (!response.ok) throw 0;
+    location.href = (await response.json()).path;
+  } catch {
+    document.getElementById("status").textContent = "Couldn't create the link. Check both names and try again.";
+    button.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
