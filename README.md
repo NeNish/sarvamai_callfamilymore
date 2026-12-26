@@ -68,7 +68,7 @@ link can't use up your credits. The default is 60.
 `voice.py` holds every Sarvam call, `store.py` saves families and notes, `app.py` is the
 web server, and `static/` holds the pages.
 
-The pages use the Anek and Tiro Tamil typefaces, under the SIL Open Font License.
+The pages use the Geist and Anek typefaces, under the SIL Open Font License.
 
 ## Privacy
 
