@@ -36,8 +36,8 @@ Needs Python 3.10 or newer and a Sarvam API key.
 
 Open http://127.0.0.1:8000 and allow the microphone. Notes are saved in `kural.db`.
 
-To check your key and all the Sarvam products on their own, set `SARVAM_API_KEY`
-in your terminal and run `python test_sarvam.py`.
+To test the whole reply path with the real models, in all ten languages and without a
+microphone, run `python check_sarvam.py`. Use `python check_sarvam.py ta` for Tamil only.
 
 ## Put it online
 
