@@ -27,11 +27,23 @@ function keepFresh(refresh) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh().catch(() => {}); });
 }
 
-// text: { record, stop, sending, resend, sent, left(seconds), mic, errors: {code: message}, failed }
+// Whether the browser is about to show its microphone pop-up. Older browsers can't tell us.
+async function willAsk() {
+  try {
+    return (await navigator.permissions.query({ name: "microphone" })).state === "prompt";
+  } catch {
+    return false;
+  }
+}
+
+// text: { record, stop, sending, resend, sent, left(seconds), mic, allow (optional), errors: {code: message}, failed }
 function setUpRecorder(text, onSent) {
   const button = $("record"), status = $("status");
   let recorder, timer, unsent;
-  const show = message => { status.textContent = message; };
+  const show = (message, done = false) => {
+    status.textContent = message;
+    status.classList.toggle("done", done);
+  };
   function idle() {
     button.disabled = false;
     button.classList.remove("recording");
@@ -42,6 +54,10 @@ function setUpRecorder(text, onSent) {
     button.disabled = true;
     player.pause();
     let stream;
+    if (text.allow && await willAsk()) {  // explain the pop-up before it covers the page
+      show(text.allow);
+      await new Promise(done => setTimeout(done, 2500));
+    }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
@@ -86,7 +102,7 @@ function setUpRecorder(text, onSent) {
     try {
       const response = await fetch(`${api}/notes`, { method: "POST", body: form });
       if (response.ok) {
-        show(text.sent);
+        show(text.sent, true);
         onSent(await response.json()).catch(() => {});
       } else {
         const problem = await response.json().catch(() => ({}));

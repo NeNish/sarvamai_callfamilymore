@@ -42,6 +42,7 @@ function listenTo(note) {
   $("ai").textContent = note.cloned ? words.ai : "";
   $("listen").textContent = words.playing;
   $("status").textContent = "";
+  $("status").classList.remove("done");
   play(note, "speech", async () => {
     playing = false;
     if (!note.played_at) await markPlayed(note).catch(() => {});
@@ -124,12 +125,14 @@ function setUpLetters() {
     button.disabled = true;
     button.textContent = words.sending;
     $("status").textContent = "";
+    $("status").classList.remove("done");
     try {
       const form = new FormData();
       form.append("photo", await toJpeg(file), "letter.jpg");
       const response = await fetch(`${api}/letters`, { method: "POST", body: form });
       const answer = await response.json().catch(() => ({}));
       $("status").textContent = response.ok ? "✓ " + words.sent : words[answer.code] || words.failed;
+      $("status").classList.toggle("done", response.ok);
       if (response.ok) finish(answer.id);
     } catch {
       $("status").textContent = words.failed;
