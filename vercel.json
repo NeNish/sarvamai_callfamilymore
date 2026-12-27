@@ -4,7 +4,7 @@
   "functions": {
     "app.py": {
       "maxDuration": 300,
-      "excludeFiles": "{check_sarvam.py,test_sarvam.py,hello_sarvam.py,render.yaml}"
+      "excludeFiles": "{docs/**,check_sarvam.py,test_sarvam.py,hello_sarvam.py,render.yaml}"
     }
   }
 }

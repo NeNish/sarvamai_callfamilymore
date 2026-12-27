@@ -8,6 +8,21 @@ Call Family More track.
 
 **Try it: https://kural-family.vercel.app**
 
+![Kural's start page](docs/start.jpg)
+
+## Try both sides yourself
+
+You don't need a Tamil speaker nearby:
+
+1. Open the site, pick a language, enter two names and choose **Create their link**.
+2. Record a short note in English.
+3. Choose **See what they'll see** to open the elder's page in a new tab. Listen, then reply.
+4. Go back to the first tab. The reply appears within a few seconds.
+
+![A reply, with its flag, suggested question and family word explained](docs/reply.jpg)
+
+*The reply in this picture is a sample message.*
+
 ## What it does
 
 - **You** start a conversation and send your elder a private link, for example on WhatsApp.
