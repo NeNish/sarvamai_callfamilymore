@@ -103,7 +103,8 @@ def translate(client, text, source, target):
         source_language_code=source,
         target_language_code=target,
         model="mayura:v1",
-        mode="modern-colloquial",
+        # The modern style mixes in English words, which an elder may not know.
+        mode="modern-colloquial" if target == MY_LANG else "classic-colloquial",
     ).translated_text
 
 
