@@ -74,6 +74,7 @@
           <input name="my_name" maxlength="40" required autocomplete="given-name">
         </label>
         <button>Create their link</button>
+        <p class="demo">No microphone, or no one to try it with? <button type="button" id="demo">Play a sample conversation</button></p>
         <p class="status" id="status" role="status"></p>
       </form>
     </section>
@@ -149,23 +150,32 @@ for (const { path, name } of saved) {
 }
 document.getElementById("saved").hidden = !saved.length;
 
-form.onsubmit = async event => {
-  event.preventDefault();
-  const button = form.querySelector("button");
-  button.disabled = true;
+async function create(names, then = "") {
+  const buttons = form.querySelectorAll("button");
+  buttons.forEach(button => { button.disabled = true; });
   try {
     const response = await fetch("/api/families", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      body: JSON.stringify(names),
     });
     if (!response.ok) throw 0;
-    location.href = (await response.json()).path;
+    location.href = (await response.json()).path + then;
   } catch {
     document.getElementById("status").textContent = "Couldn't create the link. Check the names and try again.";
-    button.disabled = false;
+    buttons.forEach(button => { button.disabled = false; });
   }
+}
+form.onsubmit = event => {
+  event.preventDefault();
+  create(Object.fromEntries(new FormData(form)));
 };
+addEventListener("pageshow", () => form.querySelectorAll("button").forEach(button => { button.disabled = false; }));  // after going back
+document.getElementById("demo").onclick = () => create({
+  my_name: form.elements.my_name.value.trim() || "Kural",
+  elder_name: elder.value.trim() || elder.placeholder,
+  elder_lang: pick.value,
+}, "#sample");
 </script>
 </body>
 </html>

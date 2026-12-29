@@ -124,12 +124,32 @@ function setUpRecorder(text, onSent) {
   idle();
 }
 
+// Keeps the talking, plus a short breath around it. If it finds too little, it changes nothing and Sarvam decides.
+function cutSilence(samples, rate) {
+  const step = Math.round(rate * 0.02), loudness = [];
+  for (let i = 0; i + step <= samples.length; i += step) {
+    let sum = 0;
+    for (let j = i; j < i + step; j++) sum += samples[j] * samples[j];
+    loudness.push(Math.sqrt(sum / step));
+  }
+  const loud = [...loudness].sort((a, b) => a - b)[Math.floor(loudness.length * 0.95)] || 0;
+  const talking = loudness.map(level => level > Math.max(0.004, loud * 0.1));
+  if (talking.filter(Boolean).length * 0.02 < 4) return samples;
+  const keep = talking.map((_, i) => talking.slice(Math.max(0, i - 8), i + 9).some(Boolean));  // 0.16 seconds each side
+  const kept = [];
+  keep.forEach((yes, i) => { if (yes) kept.push(samples.subarray(i * step, (i + 1) * step)); });
+  const result = new Float32Array(kept.length * step);
+  kept.forEach((part, i) => result.set(part, i * step));
+  return result;
+}
+
 // Voice cloning needs a WAV file, which browsers don't record directly.
-async function toWav(recording) {
+// With trim, it also cuts silence, because Sarvam rejects clips that start late or pause for long.
+async function toWav(recording, trim = false) {
   const context = new AudioContext();
   const sound = await context.decodeAudioData(await recording.arrayBuffer());
   context.close();
-  const samples = sound.getChannelData(0);
+  const samples = trim ? cutSilence(sound.getChannelData(0), sound.sampleRate) : sound.getChannelData(0);
   const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
   const word = (at, letters) => [...letters].forEach((letter, i) => view.setUint8(at + i, letter.charCodeAt(0)));
   word(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true);

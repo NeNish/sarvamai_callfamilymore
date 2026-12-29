@@ -181,6 +181,24 @@ def my_side(found=Depends(family_side)):
     return found[0]
 
 
+@app.post("/api/f/{token}/samples/{speaker}")
+def create_sample(speaker: Literal["me", "elder"], family=Depends(my_side)):
+    """Lets anyone see Kural working alone: a computer voice speaks, then everything else is real."""
+    for note in store.list_notes(family["id"]):
+        if note["sample"] and note["speaker"] == speaker:
+            return {"id": note["id"]}  # one of each is enough
+    use_attempt()
+    try:
+        audio = voice.sample_recording(speaker, family["elder_lang"])
+        result = voice.process_note(audio, "audio/wav", speaker, family["elder_lang"])
+    except voice.NoteError:
+        raise
+    except Exception:
+        log.exception("Sample note failed")
+        return JSONResponse({"code": "failed", "message": "Couldn't make the sample. Please try again."}, 502)
+    return {"id": store.add_note(family["id"], speaker, result, audio, "audio/wav", sample=1)}
+
+
 @app.post("/api/f/{token}/voice")
 def save_voice(audio: UploadFile = File(...), consent: bool = Form(False), family=Depends(my_side)):
     if not consent:

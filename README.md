@@ -12,9 +12,13 @@ Call Family More track.
 
 ## Try both sides yourself
 
-You don't need a Tamil speaker nearby:
+**The quick way:** on the start page, choose **Play a sample conversation**. You don't need a
+microphone. A computer voice speaks both sides, and Sarvam's models do everything else live:
+speech to text, translation, speech, flags and the suggested question. Samples are labelled.
 
-1. Open the site, pick a language, enter two names and choose **Create their link**.
+**With your own voice:**
+
+1. Pick a language, enter two names and choose **Create their link**.
 2. Record a short note in English.
 3. Choose **See what they'll see** to open the elder's page in a new tab. Listen, then reply.
 4. Go back to the first tab. The reply appears within a few seconds.

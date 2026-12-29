@@ -73,6 +73,29 @@ def process_note(audio, mime, speaker, elder_lang, voice_id=None):
     return {"heard": heard, "translated": translated, "speech": speech, "cloned": cloned}
 
 
+SAMPLE_NOTE = "Hi! How is your knee today? I will call you on Sunday."
+SAMPLE_REPLY = "I am fine, dear. Only my knee is hurting a little. Please call me on Sunday."
+# Written the way it's spoken, with a family word that English flattens.
+SAMPLE_REPLY_TAMIL = (
+    "நான் நல்லா இருக்கேன் கண்ணா. முட்டி மட்டும் கொஞ்சம் வலிக்குது. "
+    "ஞாயிற்றுக்கிழமை உன் சித்தி வர்றா, அப்போ போன் பண்ணு."
+)
+
+
+def sample_recording(speaker, elder_lang):
+    """A computer-spoken voice note (WAV), so people can try Kural without a microphone."""
+    client = get_client()
+    language = MY_LANG if speaker == "me" else elder_lang
+    if speaker == "me":
+        text = SAMPLE_NOTE
+    elif elder_lang == "ta-IN":
+        text = SAMPLE_REPLY_TAMIL
+    else:
+        text = translate(client, SAMPLE_REPLY, MY_LANG, elder_lang)
+    speech = client.text_to_speech.convert(text=text, language_code=language, model="bulbul:v3", speaker=VOICE)
+    return base64.b64decode(speech.audios[0])
+
+
 def translate(client, text, source, target):
     # Everyday spoken style: formal Tamil sounds like a news bulletin.
     return client.text.translate(

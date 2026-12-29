@@ -44,6 +44,7 @@ notes = Table(
     # Reading letters, flags and nudges happen after a reply is saved.
     # 0 means waiting, a time means someone started on it then, and empty means done.
     Column("work_at", Integer),
+    Column("sample", Integer, nullable=False, server_default="0"),  # 1 when a computer spoke it
 )
 # One row per attempt, so failed notes count towards the daily limit too.
 attempts = Table(
@@ -128,12 +129,12 @@ def count_attempt(limit):
     return True
 
 
-def add_note(family_id, speaker, result, original, original_type):
+def add_note(family_id, speaker, result, original, original_type, sample=0):
     with engine.begin() as db:
         done = db.execute(notes.insert().values(
             family_id=family_id, speaker=speaker, original=original,
             original_type=original_type, created_at=int(time.time()),
-            work_at=0 if speaker == "elder" else None,
+            work_at=0 if speaker == "elder" else None, sample=sample,
             **{**result, "cloned": int(result["cloned"])},
         ))
         return done.inserted_primary_key[0]
@@ -180,7 +181,7 @@ def list_notes(family_id):
     with engine.connect() as db:
         rows = db.execute(
             select(c.id, c.speaker, c.heard, c.translated, c.created_at, c.played_at,
-                   c.cloned, c.flags, c.nudge, c.kind, c.state,
+                   c.cloned, c.flags, c.nudge, c.kind, c.state, c.sample,
                    waiting().label("waiting"))
             .where(c.family_id == family_id).order_by(c.id)
         ).mappings()

@@ -21,6 +21,10 @@
   <section class="messages card">
     <h2>Messages</h2>
     <p class="quiet" id="empty" style="margin-top:8px">Nothing yet. Record a short note to say hello.</p>
+    <div class="try" id="try" hidden>
+      <p id="tryText"></p>
+      <button class="plain" id="sample"></button>
+    </div>
     <ul class="notes" id="notes"></ul>
   </section>
 
@@ -51,6 +55,7 @@
 <script src="/static/kin.js"></script>
 <script src="/static/kural.js"></script>
 <script>
+let sampling = false;
 let shown, language = "", languageCode = "";
 const FLAGS = { check_in: "Might need a check-in", call: "Asked you to call or visit" };
 
@@ -70,7 +75,7 @@ function drawNote(note, elder) {
   const top = document.createElement("p");
   top.className = "quiet";
   if (mine) item.className = "mine";
-  top.textContent = `${mine ? "You" : elder}, ${when}` + (letter ? " · Letter" : "") + (mine && note.played_at ? " · Listened" : "");
+  top.textContent = `${mine ? "You" : elder}, ${when}` + (letter ? " · Letter" : "") + (note.sample ? " · Sample, spoken by a computer" : "") + (mine && note.played_at ? " · Listened" : "");
   const words = document.createElement("p");
   words.className = "words";
   words.textContent = mine ? note.heard : note.translated;
@@ -106,7 +111,7 @@ function drawNote(note, elder) {
       photo.onclick = () => { markPlayed(note).then(refresh).catch(() => {}); };
       row.append(photo);
     } else {
-      row.append(noteButton("Hear their own voice", true, () => play(note, "original")));
+      row.append(noteButton(note.sample ? `Hear the ${language}` : "Hear their own voice", true, () => play(note, "original")));
     }
   }
   item.append(top, words, other);
@@ -159,6 +164,11 @@ async function refresh() {
   };
   document.querySelector(".talk").classList.toggle("fresh", !notes.length);
   $("empty").hidden = notes.length > 0;
+  $("try").hidden = !sampling && notes.some(note => note.speaker === "elder");
+  if (!sampling) {
+    $("tryText").textContent = notes.length ? `Waiting for ${elder}? See what a reply looks like.` : `No microphone, or no ${elder} nearby?`;
+    $("sample").textContent = notes.length ? "Send a sample reply" : "Play a sample conversation";
+  }
   $("notes").replaceChildren(...notes.slice().reverse().map(note => drawNote(note, elder)));
   try {
     const saved = JSON.parse(localStorage.getItem("kural") || "[]").filter(s => s.path !== location.pathname);
@@ -176,6 +186,41 @@ setUpRecorder({
   mic: "Please allow the microphone, then try again.",
   failed: "Couldn't send your note. Please try again.",
 }, refresh);
+
+// Lets someone see both sides without a microphone or an elder.
+async function playSample() {
+  if (sampling) return;
+  sampling = true;
+  $("sample").disabled = true;
+  const ask = async speaker => {
+    const response = await fetch(`${api}/samples/${speaker}`, { method: "POST" });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(answer.message);
+    await refresh();
+    return answer.id;
+  };
+  try {
+    const { elder_name: elder, notes } = await loadFamily();
+    $("tryText").textContent = "Sarvam's models are working live, so this takes a few seconds.";
+    if (!notes.length) {
+      $("sample").textContent = `Sending ${elder} a note…`;
+      await ask("me");
+    }
+    $("sample").textContent = `${elder} is replying…`;
+    const id = await ask("elder");
+    $("sample").textContent = "Checking what was said in passing…";
+    await fetch(`${api}/notes/${id}/finish`, { method: "POST" });
+    $("status").textContent = "";
+  } catch (error) {
+    $("status").textContent = error.message || "Couldn't play the sample. Please try again.";
+  }
+  sampling = false;
+  $("sample").disabled = false;
+  shown = null;
+  refresh().catch(() => {});
+}
+$("sample").onclick = playSample;
+
 // Copying your own voice
 const ownButton = $("ownRecord"), OWN_SECONDS = 15;
 let ownRecorder;
@@ -208,7 +253,7 @@ ownButton.onclick = async () => {
     ownButton.textContent = "Copying your voice…";
     try {
       const form = new FormData();
-      form.append("audio", await toWav(new Blob(chunks, { type: ownRecorder.mimeType })), "voice.wav");
+      form.append("audio", await toWav(new Blob(chunks, { type: ownRecorder.mimeType }), true), "voice.wav");
       form.append("consent", $("consent").checked);
       const response = await fetch(`${api}/voice`, { method: "POST", body: form });
       if (!response.ok) throw new Error((await response.json()).message);
@@ -230,7 +275,11 @@ $("ownRemove").onclick = async () => {
   } catch { $("ownStatus").textContent = "Couldn't delete it. Please try again."; }
 };
 
-refresh().catch(() => { $("title").textContent = "Couldn't load this page. Please refresh."; });
+refresh().then(() => {
+  if (location.hash !== "#sample") return;
+  history.replaceState(null, "", location.pathname);  // so a reload doesn't start it again
+  playSample();
+}).catch(() => { $("title").textContent = "Couldn't load this page. Please refresh."; });
 keepFresh(refresh);
 </script>
 </body>

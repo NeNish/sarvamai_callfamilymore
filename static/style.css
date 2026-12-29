@@ -92,6 +92,8 @@ label.check input { flex: none; width: 24px; height: 24px; margin: 0; accent-col
 .start { padding: 28px 30px 16px; }
 .start form { display: grid; grid-template-columns: 1.1fr 1fr 1fr auto; gap: 16px; align-items: end; }
 .start form button { width: auto; padding: 10px 28px; }
+.start form .demo { grid-column: 1 / -1; color: var(--quiet); font-size: 16px; }
+.start form .demo button { display: inline; width: auto; min-height: 0; padding: 4px 2px; border-radius: 4px; background: none; color: var(--crimson); font-size: inherit; text-decoration: underline; text-underline-offset: 4px; }
 .start form .status { grid-column: 1 / -1; margin: 0; }
 #saved { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
 #saved h2 { font-size: 17px; letter-spacing: -.01em; }
@@ -136,6 +138,8 @@ blockquote { margin: 16px 0; padding: 16px 18px; border-radius: 12px; background
 .notes .quiet { white-space: pre-line; }
 .notes .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .notes button, .notes .button { width: auto; min-height: 44px; padding: 8px 16px; font-size: 16px; }
+.try { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 18px; padding: 16px 18px; border: 1.5px dashed #a08ba2; border-radius: 16px; }
+.try button { width: auto; min-height: 46px; font-size: 16px; }
 .new { color: var(--crimson); font-weight: 700; }
 .flag { display: inline-block; margin: 10px 8px 0 0; padding: 4px 12px; border-radius: 8px; background: var(--gold); color: var(--night); font-size: 15px; font-weight: 600; }
 .nudge { margin-top: 12px; font-weight: 600; }
